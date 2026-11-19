@@ -1,8 +1,10 @@
 package com.example.resq.repository
 
+import android.util.Log
 import com.example.resq.model.ResqCreateAccountModel
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
 
@@ -56,6 +58,7 @@ class ResqCreateAccountRepoImpl : ResqCreateAccountRepo {
         val trimmedName = model.fullName.trim()
         val trimmedPhone = model.phoneNumber.trim()
         val trimmedEmail = model.email.trim()
+        val role = model.role.trim().ifBlank { "Citizen" }
 
         if (trimmedName.isBlank() || trimmedPhone.isBlank() || trimmedEmail.isBlank() || model.password.isBlank()) {
             callback(false, "Please fill in all required fields")
@@ -79,10 +82,9 @@ class ResqCreateAccountRepoImpl : ResqCreateAccountRepo {
                 val firebaseUser = authResult.user ?: auth.currentUser
                 if (firebaseUser == null) {
                     callback(false, "Registration failed: unable to retrieve user ID.")
-                } else {
-                    model.id = firebaseUser.uid
-                    callback(true, REGISTRATION_SUCCESS_MESSAGE)
+                    return@addOnSuccessListener
                 }
+                saveUserRecord(firebaseUser, model, trimmedName, trimmedPhone, trimmedEmail, role, callback)
             }
             .addOnFailureListener { authError ->
                 val msg = if (authError is FirebaseAuthUserCollisionException) {
@@ -91,6 +93,39 @@ class ResqCreateAccountRepoImpl : ResqCreateAccountRepo {
                     authError.localizedMessage ?: "Registration failed. Please try again."
                 }
                 callback(false, msg)
+            }
+    }
+
+    private fun saveUserRecord(
+        firebaseUser: FirebaseUser,
+        model: ResqCreateAccountModel,
+        trimmedName: String,
+        trimmedPhone: String,
+        trimmedEmail: String,
+        role: String,
+        callback: (Boolean, String) -> Unit,
+    ) {
+        val userId = firebaseUser.uid
+        model.id = userId
+        val userData = mapOf(
+            "id" to userId,
+            "fullName" to trimmedName,
+            "phoneNumber" to trimmedPhone,
+            "email" to trimmedEmail,
+            "role" to role,
+            "createdAt" to System.currentTimeMillis()
+        )
+        ref.child(userId).setValue(userData)
+            .addOnSuccessListener {
+                auth.signOut()
+                callback(true, REGISTRATION_SUCCESS_MESSAGE)
+            }
+            .addOnFailureListener { dbError ->
+                Log.w("ResqAuth", "RTDB write failed, rolling back Auth user", dbError)
+                firebaseUser.delete().addOnCompleteListener {
+                    auth.signOut()
+                    callback(false, dbError.localizedMessage ?: "Failed to save user data to database.")
+                }
             }
     }
 }
