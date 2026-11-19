@@ -2,6 +2,7 @@ package com.example.resq.repository
 
 import com.example.resq.model.ResqCreateAccountModel
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
 
@@ -52,6 +53,44 @@ class ResqCreateAccountRepoImpl : ResqCreateAccountRepo {
         model: ResqCreateAccountModel,
         callback: (Boolean, String) -> Unit,
     ) {
-        callback(false, "Signup initialization pending")
+        val trimmedName = model.fullName.trim()
+        val trimmedPhone = model.phoneNumber.trim()
+        val trimmedEmail = model.email.trim()
+
+        if (trimmedName.isBlank() || trimmedPhone.isBlank() || trimmedEmail.isBlank() || model.password.isBlank()) {
+            callback(false, "Please fill in all required fields")
+            return
+        }
+        if (!isValidEmailFormat(trimmedEmail)) {
+            callback(false, "Please enter a valid email address")
+            return
+        }
+        if (model.password.length < 6) {
+            callback(false, "Password must be at least 6 characters long")
+            return
+        }
+        if (!model.agreedToTerms) {
+            callback(false, "You must agree to the Terms of Service and Privacy Policy")
+            return
+        }
+
+        auth.createUserWithEmailAndPassword(trimmedEmail, model.password)
+            .addOnSuccessListener { authResult ->
+                val firebaseUser = authResult.user ?: auth.currentUser
+                if (firebaseUser == null) {
+                    callback(false, "Registration failed: unable to retrieve user ID.")
+                } else {
+                    model.id = firebaseUser.uid
+                    callback(true, REGISTRATION_SUCCESS_MESSAGE)
+                }
+            }
+            .addOnFailureListener { authError ->
+                val msg = if (authError is FirebaseAuthUserCollisionException) {
+                    "An account with this email is already registered. Please log in instead."
+                } else {
+                    authError.localizedMessage ?: "Registration failed. Please try again."
+                }
+                callback(false, msg)
+            }
     }
 }
