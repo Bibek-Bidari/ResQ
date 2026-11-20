@@ -1,0 +1,124 @@
+package com.example.resq
+
+import com.example.resq.model.DashboardModel
+import com.example.resq.model.PoliceRegistrationModel
+import com.example.resq.model.ResqCreateAccountModel
+import com.example.resq.model.ResqLoginModel
+import com.example.resq.model.ResqUserProfile
+import com.example.resq.model.SuperAdminHistoryItem
+import com.example.resq.repository.DashboardRepo
+import com.example.resq.repository.OFFICER_VERIFICATION_PENDING_MESSAGE
+import com.example.resq.repository.OFFICER_VERIFICATION_REJECTED_MESSAGE
+import com.example.resq.repository.PoliceRegistrationRepo
+import com.example.resq.repository.ResqCreateAccountRepo
+import com.example.resq.repository.ResqLoginRepo
+import com.example.resq.repository.evaluateOfficerVerificationAccess
+import com.example.resq.viewmodel.DashboardViewModel
+import com.example.resq.viewmodel.PoliceRegistrationViewModel
+import com.example.resq.viewmodel.ResqCreateAccountViewModel
+import com.example.resq.viewmodel.ResqLoginViewModel
+import com.example.resq.viewmodel.filterSuperAdminHistory
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AuthAndSyncUnitTest {
+
+    @Test
+    fun citizenRegistration_rejectsInvalidInputs_andReturnsExactSuccessMessage() {
+        var repoCalls = 0
+        val fakeRepo = object : ResqCreateAccountRepo {
+            override fun createAccount(model: ResqCreateAccountModel, callback: (Boolean, String) -> Unit) {
+                repoCalls++
+                callback(true, "Registration Successful!")
+            }
+        }
+        val vm = ResqCreateAccountViewModel(fakeRepo)
+
+        // Blank fields
+        vm.createAccount(ResqCreateAccountModel()) { ok, _ -> assertFalse(ok) }
+        // Invalid email
+        vm.createAccount(
+            ResqCreateAccountModel(
+                fullName = "Aarav Shrestha",
+                phoneNumber = "9841234567",
+                email = "invalid-email",
+                password = "password123",
+                agreedToTerms = true
+            )
+        ) { ok, msg ->
+            assertFalse(ok)
+            assertTrue(msg.contains("valid email", ignoreCase = true))
+        }
+        // Short password
+        vm.createAccount(
+            ResqCreateAccountModel(
+                fullName = "Aarav Shrestha",
+                phoneNumber = "9841234567",
+                email = "aarav@example.com",
+                password = "123",
+                agreedToTerms = true
+            )
+        ) { ok, msg ->
+            assertFalse(ok)
+            assertTrue(msg.contains("6 characters", ignoreCase = true))
+        }
+        assertEquals(0, repoCalls)
+
+        // Valid input
+        vm.createAccount(
+            ResqCreateAccountModel(
+                fullName = "Aarav Shrestha",
+                phoneNumber = "9841234567",
+                email = "aarav@example.com",
+                password = "password123",
+                agreedToTerms = true
+            )
+        ) { ok, msg ->
+            assertTrue(ok)
+            assertEquals("Registration Successful!", msg)
+        }
+        assertEquals(1, repoCalls)
+    }
+
+    @Test
+    fun policeRegistration_validatesAndDelegates() {
+        var repoCalls = 0
+        val fakeRepo = object : PoliceRegistrationRepo {
+            override fun registerPoliceOfficer(model: PoliceRegistrationModel, callback: (Boolean, String) -> Unit) {
+                repoCalls++
+                callback(true, "Registration Successful!")
+            }
+        }
+        val vm = PoliceRegistrationViewModel(fakeRepo)
+
+        vm.registerPoliceOfficer(
+            PoliceRegistrationModel(
+                fullName = "Ramesh Thapa",
+                badgeId = "",
+                phoneNumber = "9841234567",
+                email = "officer@nepalpolice.gov.np",
+                password = "password123"
+            )
+        ) { ok, _ -> assertFalse(ok) }
+        assertEquals(0, repoCalls)
+
+        vm.registerPoliceOfficer(
+            PoliceRegistrationModel(
+                fullName = "Ramesh Thapa",
+                badgeId = "NP-2041",
+                phoneNumber = "9841234567",
+                email = "officer@nepalpolice.gov.np",
+                password = "password123",
+                agreedToTerms = true
+            )
+        ) { ok, msg ->
+            assertTrue(ok)
+            assertEquals("Registration Successful!", msg)
+        }
+        assertEquals(1, repoCalls)
+    }
+}
