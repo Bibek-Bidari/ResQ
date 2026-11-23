@@ -66,6 +66,27 @@ class RequestAmbulanceActivity : ComponentActivity() {
                     }
                 }
             }
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                var pickup by remember { mutableStateOf("Durbar Marg, Near Narayanhiti Gate, Kathmandu") }
+                var phone by remember { mutableStateOf("+977-") }
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Pickup Location & Contact", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0F172A))
+                    OutlinedTextField(value = pickup, onValueChange = { pickup = it }, label = { Text("Pickup Address") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Contact Phone") }, modifier = Modifier.fillMaxWidth())
+                    Button(
+                        onClick = { Toast.makeText(context, "Dispatch ready", Toast.LENGTH_SHORT).show() },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD31B39)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Confirm Ambulance Dispatch", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         }
     }
 }
@@ -199,6 +220,27 @@ fun RequestAmbulanceScreen(onBackClick: () -> Unit = {}) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         EmergencyChip(types[2], selectedType == types[2], { selectedType = types[2] }, Modifier.weight(1f))
                         EmergencyChip(types[3], selectedType == types[3], { selectedType = types[3] }, Modifier.weight(1f))
+                    }
+                }
+            }
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                var pickup by remember { mutableStateOf("Durbar Marg, Near Narayanhiti Gate, Kathmandu") }
+                var phone by remember { mutableStateOf("+977-") }
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Pickup Location & Contact", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0F172A))
+                    OutlinedTextField(value = pickup, onValueChange = { pickup = it }, label = { Text("Pickup Address") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Contact Phone") }, modifier = Modifier.fillMaxWidth())
+                    Button(
+                        onClick = { Toast.makeText(context, "Dispatch ready", Toast.LENGTH_SHORT).show() },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD31B39)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Confirm Ambulance Dispatch", fontWeight = FontWeight.Bold)
                     }
                 }
             }
