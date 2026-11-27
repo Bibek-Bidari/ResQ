@@ -121,4 +121,98 @@ class AuthAndSyncUnitTest {
         }
         assertEquals(1, repoCalls)
     }
+
+    @Test
+    fun loginViewModel_returnsProfileAndRejectsInvalidInputs() {
+        val fakeRepo = object : ResqLoginRepo {
+            override fun login(model: ResqLoginModel, callback: (Boolean, String) -> Unit) {
+                callback(true, "Welcome back!")
+            }
+
+            override fun loginWithProfile(
+                model: ResqLoginModel,
+                callback: (Boolean, String, ResqUserProfile?) -> Unit
+            ) {
+                if (model.password == "wrong") {
+                    callback(false, "Invalid credentials", null)
+                } else {
+                    callback(
+                        true,
+                        "Welcome back, Aarav!",
+                        ResqUserProfile(
+                            uid = "uid-123",
+                            fullName = "Aarav Shrestha",
+                            email = model.email,
+                            role = model.role
+                        )
+                    )
+                }
+            }
+
+            override fun forgetPassword(email: String, callback: (Boolean, String) -> Unit) {
+                callback(true, "Sent")
+            }
+        }
+        val vm = ResqLoginViewModel(fakeRepo)
+
+        vm.loginWithProfile("bad-email", "pass123", "Citizen", false) { ok, _, profile ->
+            assertFalse(ok)
+            assertNull(profile)
+        }
+
+        vm.loginWithProfile("aarav@example.com", "wrong", "Citizen", false) { ok, _, profile ->
+            assertFalse(ok)
+            assertNull(profile)
+        }
+
+        vm.loginWithProfile("aarav@example.com", "pass123", "Citizen", true) { ok, _, profile ->
+            assertTrue(ok)
+            assertNotNull(profile)
+            assertEquals("uid-123", profile?.uid)
+            assertEquals("Citizen", profile?.role)
+        }
+    }
+
+    @Test
+    fun dashboardViewModel_observesAndSignsOutCleanly() {
+        var cleared = false
+        var signedOut = false
+        val fakeRepo = object : DashboardRepo {
+            override fun getDashboardData(callback: (Boolean, DashboardModel, String) -> Unit) {
+                observeDashboardData(null, callback)
+            }
+
+            override fun observeDashboardData(
+                roleHint: String?,
+                callback: (Boolean, DashboardModel, String) -> Unit
+            ) {
+                callback(
+                    true,
+                    DashboardModel(userName = "Aarav Shrestha", userRole = roleHint ?: "Citizen"),
+                    "Synced"
+                )
+            }
+
+            override fun clearListeners() {
+                cleared = true
+            }
+
+            override fun signOut() {
+                cleared = true
+                signedOut = true
+            }
+        }
+        val vm = DashboardViewModel(fakeRepo)
+
+        var observedName = ""
+        vm.observeDashboardData("Citizen") { ok, model, _ ->
+            assertTrue(ok)
+            observedName = model.userName
+        }
+        assertEquals("Aarav Shrestha", observedName)
+
+        vm.signOut()
+        assertTrue(cleared)
+        assertTrue(signedOut)
+    }
 }
