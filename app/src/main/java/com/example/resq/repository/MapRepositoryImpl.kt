@@ -153,15 +153,71 @@ class MapRepositoryImpl : MapRepository {
         val fallbackMarkers = defaultMarkers()
         val defaultState = MapStateModel(
             userLocationName = "Durbar Marg, Kathmandu",
-        callback(true, MapStateModel(
-            userLocationName = "Durbar Marg, Kathmandu",
             userLatitude = 27.7078,
             userLongitude = 85.3153,
             markers = fallbackMarkers,
             selectedMarkerId = "a1"
-        ), "Map data loaded successfully")
+        )
+
+        // Emit built-in Kathmandu emergency markers immediately so the Map renders without waiting on network/Firebase.
+        callback(true, defaultState, "Map data loaded successfully")
+
+        // Sync live map markers from Firebase RTDB when a user is signed in.
+        if (auth.currentUser != null) {
+            clearListeners()
+            val listener = object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    if (snapshot.exists() && snapshot.childrenCount > 0) {
+                        val firebaseMarkers = snapshot.children.mapNotNull { child ->
+                            val item = child.getValue(MapMarkerItem::class.java)
+                            if (item != null && item.id.isBlank()) {
+                                item.copy(id = child.key.orEmpty())
+                            } else {
+                                item
+                            }
+                        }
+                        if (firebaseMarkers.isNotEmpty()) {
+                            callback(
+                                true,
+                                defaultState.copy(
+                                    markers = firebaseMarkers,
+                                    selectedMarkerId = firebaseMarkers.firstOrNull {
+                                        it.category.equals("Ambulance", ignoreCase = true)
+                                    }?.id ?: firebaseMarkers.first().id
+                                ),
+                                "Live markers loaded from Firebase"
+                            )
+                        } else {
+                            callback(
+                                true,
+                                defaultState,
+                                "No live Firebase markers found; showing default emergency services"
+                            )
+                        }
+                    } else {
+                        callback(
+                            true,
+                            defaultState,
+                            "No live Firebase markers found; showing default emergency services"
+                        )
+                    }
+                }
+
+                override fun onCancelled(error: DatabaseError) {
+                    callback(true, defaultState, "Using offline markers (${error.message})")
+                }
+            }
+            activeMarkersListener = listener
+            markersRef.addValueEventListener(listener)
+        }
     }
 
+    override fun clearListeners() {
+        activeMarkersListener?.let { listener ->
+            markersRef.removeEventListener(listener)
+        }
+        activeMarkersListener = null
+    }
 
     override fun recalculateMarkerDistances(
         userLat: Double,
