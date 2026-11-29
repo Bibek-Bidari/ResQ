@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.ContactPage
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LocationOn
@@ -100,6 +101,10 @@ fun SettingsScreen(
     var isNewPasswordVisible by remember { mutableStateOf(false) }
     var isConfirmPasswordVisible by remember { mutableStateOf(false) }
     var isPasswordUpdatingLoading by remember { mutableStateOf(false) }
+
+    var showEditProfileDialog by remember { mutableStateOf(false) }
+    var editUserNameInput by remember { mutableStateOf("") }
+    var editPhoneAndLocationInput by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         viewModel?.getUserSettings { success, model, _ ->
@@ -239,7 +244,7 @@ fun SettingsScreen(
 
                         Spacer(modifier = Modifier.width(14.dp))
 
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = settingsData.userName,
                                 fontSize = 17.sp,
@@ -253,6 +258,20 @@ fun SettingsScreen(
                                 text = settingsData.phoneAndLocation,
                                 fontSize = 12.sp,
                                 color = Color(0xFF64748B)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = {
+                                editUserNameInput = settingsData.userName
+                                editPhoneAndLocationInput = settingsData.phoneAndLocation
+                                showEditProfileDialog = true
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = "Edit Profile",
+                                tint = Color(0xFF1E3A8A)
                             )
                         }
                     }
@@ -645,6 +664,94 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    // S3-T05: Edit Profile dialog UI. Firebase RTDB persistence is pending until
+    // updateProfile(...) is added to SettingsRepo, SettingsRepoImpl, and SettingsViewModel.
+    if (showEditProfileDialog) {
+        AlertDialog(
+            onDismissRequest = { showEditProfileDialog = false },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(20.dp),
+            title = {
+                Text(
+                    text = "Edit Profile",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF0F172A)
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Changes update your profile preview locally (Firebase persistence pending).",
+                        fontSize = 12.sp,
+                        color = Color(0xFF64748B)
+                    )
+                    OutlinedTextField(
+                        value = editUserNameInput,
+                        onValueChange = { editUserNameInput = it },
+                        label = { Text("Full name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    OutlinedTextField(
+                        value = editPhoneAndLocationInput,
+                        onValueChange = { editPhoneAndLocationInput = it },
+                        label = { Text("Phone & location") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val trimmedName = editUserNameInput.trim()
+                        val trimmedPhoneAndLocation = editPhoneAndLocationInput.trim()
+                        if (trimmedName.isBlank() || trimmedPhoneAndLocation.isBlank()) {
+                            Toast.makeText(
+                                context,
+                                "Please enter both name and phone & location",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            settingsData = settingsData.copy(
+                                userName = trimmedName,
+                                phoneAndLocation = trimmedPhoneAndLocation
+                            )
+                            showEditProfileDialog = false
+                            Toast.makeText(
+                                context,
+                                "Profile updated locally",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF1E3A8A),
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("Save", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { showEditProfileDialog = false },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, Color(0xFFCBD5E1))
+                ) {
+                    Text("Cancel", color = Color(0xFF0F172A), fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 }
 
