@@ -43,7 +43,7 @@ class ResqLoginRepoImpl : ResqLoginRepo {
                 fetchAndValidateUser(uid, authResult.user?.email ?: trimmedEmail, model.role, primaryNode, secondaryNode, callback)
             }
             .addOnFailureListener { authError ->
-                callback(false, authError.localizedMessage ?: "Login failed. Please check your credentials.", null)
+                callback(false, mapFirebaseAuthError(authError, "Login failed. Please check your credentials."), null)
             }
     }
 
@@ -66,10 +66,18 @@ class ResqLoginRepoImpl : ResqLoginRepo {
                                 handleFoundSnapshot(secondarySnapshot, secondaryNode, uid, fallbackEmail, selectedRole, callback)
                             } else {
                                 auth.signOut()
-                                callback(false, "User profile not found.", null)
+                                callback(false, "User profile not found in database. Please register an account first.", null)
                             }
                         }
+                        .addOnFailureListener { dbError ->
+                            auth.signOut()
+                            callback(false, "Unable to retrieve user profile: ${mapFirebaseDatabaseError(dbError, "Database read failed")}", null)
+                        }
                 }
+            }
+            .addOnFailureListener { dbError ->
+                auth.signOut()
+                callback(false, "Unable to retrieve user profile: ${mapFirebaseDatabaseError(dbError, "Database read failed")}", null)
             }
     }
 
@@ -83,10 +91,15 @@ class ResqLoginRepoImpl : ResqLoginRepo {
     ) {
         val rawRole = snapshot.child("role").value?.toString()?.trim().orEmpty()
         val normalizedRole = when {
-            sourceNode == NODE_POLICE_OFFICERS || rawRole.equals("Officer", ignoreCase = true) -> "Officer"
-            rawRole.equals("Super Admin", ignoreCase = true) -> "Super Admin"
+            sourceNode == NODE_POLICE_OFFICERS || rawRole.equals("Officer", ignoreCase = true) || rawRole.equals("Police Officer", ignoreCase = true) -> "Officer"
+            rawRole.equals("Super Admin", ignoreCase = true) || rawRole.equals("SuperAdmin", ignoreCase = true) -> "Super Admin"
             rawRole.equals("Supervisor", ignoreCase = true) -> "Supervisor"
             else -> "Citizen"
+        }
+        if (normalizedRole != "Super Admin" && !normalizedRole.equals(selectedRole.trim(), ignoreCase = true)) {
+            auth.signOut()
+            callback(false, "This account is registered as $normalizedRole. Please select the $normalizedRole tab to log in.", null)
+            return
         }
         val fullName = snapshot.child("fullName").value?.toString()?.trim().orEmpty()
         val email = snapshot.child("email").value?.toString()?.trim().orEmpty().ifBlank { fallbackEmail }
@@ -97,12 +110,16 @@ class ResqLoginRepoImpl : ResqLoginRepo {
 
     override fun forgetPassword(email: String, callback: (Boolean, String) -> Unit) {
         val trimmedEmail = email.trim()
+        if (trimmedEmail.isBlank()) {
+            callback(false, "Please enter your email address")
+            return
+        }
         if (!isValidEmailFormat(trimmedEmail)) {
             callback(false, "Please enter a valid email address")
             return
         }
         auth.sendPasswordResetEmail(trimmedEmail)
             .addOnSuccessListener { callback(true, "Reset link sent to $trimmedEmail") }
-            .addOnFailureListener { error -> callback(false, error.localizedMessage ?: "Failed to send reset email") }
+            .addOnFailureListener { error -> callback(false, mapFirebaseAuthError(error, "Failed to send reset email")) }
     }
 }
