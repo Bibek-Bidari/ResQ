@@ -49,6 +49,6 @@ class ResqLoginViewModel(
     }
 
     fun forgetPassword(email: String, callback: (Boolean, String) -> Unit) {
-        repository.forgetPassword(email, callback)
+        repository.forgetPassword(email.trim(), callback)
     }
 }
