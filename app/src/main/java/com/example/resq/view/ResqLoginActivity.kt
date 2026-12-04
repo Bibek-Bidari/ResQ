@@ -58,11 +58,13 @@ import com.example.resq.repository.ResqLoginRepoImpl
 import com.example.resq.repository.isValidEmailFormat
 import com.example.resq.ui.theme.ResQTheme
 import com.example.resq.viewmodel.ResqLoginViewModel
+import com.google.firebase.auth.FirebaseAuth
 
 class ResqLoginActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val fromLogout = intent.getBooleanExtra("FROM_LOGOUT", false)
         setContent {
             ResQTheme {
                 Surface(
@@ -70,6 +72,7 @@ class ResqLoginActivity : ComponentActivity() {
                     color = Color(0xFFF1F5F9)
                 ) {
                     ResqLoginScreen(
+                        fromLogout = fromLogout,
                         onBackClick = { finish() },
                         onForgotPasswordClick = {
                             val intent = Intent(this, ForgetPasswordActivity::class.java)
@@ -97,6 +100,7 @@ fun ResqLoginScreen(
     viewModel: ResqLoginViewModel? = if (LocalInspectionMode.current) null else remember {
         runCatching { ResqLoginViewModel(ResqLoginRepoImpl()) }.getOrNull()
     },
+    fromLogout: Boolean = false,
     onBackClick: (() -> Unit)? = null,
     onForgotPasswordClick: (() -> Unit)? = null,
     onCreateAccountClick: ((String) -> Unit)? = null
@@ -127,6 +131,28 @@ fun ResqLoginScreen(
     var rememberMe by remember { mutableStateOf(prefs?.getBoolean("remember_me", true) ?: true) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        if (!isPreview && !fromLogout && prefs != null && prefs.getBoolean("remember_me", false)) {
+            val firebaseUser = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
+            val savedUid = prefs.getString("saved_uid", "").orEmpty()
+            val savedRole = prefs.getString("saved_role", "").orEmpty()
+            val savedEmail = prefs.getString("saved_email", "").orEmpty().ifBlank { firebaseUser?.email.orEmpty() }
+            val savedName = prefs.getString("saved_name", "").orEmpty()
+            if (firebaseUser != null && savedUid.isNotBlank() && savedUid == firebaseUser.uid && savedRole.isNotBlank()) {
+                navigateToRoleDashboard(
+                    context = context,
+                    profile = ResqUserProfile(
+                        uid = savedUid,
+                        fullName = savedName,
+                        email = savedEmail,
+                        role = savedRole,
+                        isVerified = true
+                    )
+                )
+            }
+        }
+    }
 
     val handleLogin = {
         if (!isLoading) {
@@ -163,9 +189,13 @@ fun ResqLoginScreen(
                                 if (rememberMe) {
                                     putString("saved_email", trimmedEmail)
                                     putString("saved_role", profile.role)
+                                    putString("saved_uid", profile.uid)
+                                    putString("saved_name", profile.fullName)
                                 } else {
                                     remove("saved_email")
                                     remove("saved_role")
+                                    remove("saved_uid")
+                                    remove("saved_name")
                                 }
                                 apply()
                             }
