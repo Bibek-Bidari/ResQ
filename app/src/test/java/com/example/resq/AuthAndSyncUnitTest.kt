@@ -215,4 +215,30 @@ class AuthAndSyncUnitTest {
         assertTrue(cleared)
         assertTrue(signedOut)
     }
+
+    @Test
+    fun policeOfficerLogin_blocksPendingOrRejectedAndAllowsVerified() {
+        assertEquals(
+            OFFICER_VERIFICATION_PENDING_MESSAGE,
+            evaluateOfficerVerificationAccess(isVerified = false, verificationStatus = "Pending")
+        )
+        assertEquals(
+            OFFICER_VERIFICATION_PENDING_MESSAGE,
+            evaluateOfficerVerificationAccess(isVerified = false, verificationStatus = "")
+        )
+        assertEquals(
+            OFFICER_VERIFICATION_PENDING_MESSAGE,
+            evaluateOfficerVerificationAccess(isVerified = true, verificationStatus = "Pending")
+        )
+        assertEquals(
+            OFFICER_VERIFICATION_REJECTED_MESSAGE,
+            evaluateOfficerVerificationAccess(isVerified = false, verificationStatus = "Rejected")
+        )
+        assertNull(
+            evaluateOfficerVerificationAccess(isVerified = true, verificationStatus = "Approved")
+        )
+        assertNull(
+            evaluateOfficerVerificationAccess(isVerified = true, verificationStatus = "")
+        )
+    }
 }
