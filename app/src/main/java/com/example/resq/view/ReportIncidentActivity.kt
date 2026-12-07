@@ -1,9 +1,15 @@
 package com.example.resq.view
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
+import androidx.core.content.ContextCompat
+import com.google.android.gms.location.LocationServices
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -89,6 +95,8 @@ fun ReportIncidentScreen(
 
     var selectedCategory by remember { mutableStateOf("Road Accident") }
     var incidentLocation by remember { mutableStateOf("Thamel Marg, Kathmandu 44600") }
+    var selectedLatitude by remember { mutableDoubleStateOf(27.7172) }
+    var selectedLongitude by remember { mutableDoubleStateOf(85.3240) }
     var description by remember { mutableStateOf("") }
     var selectedEvidenceUri by remember { mutableStateOf<Uri?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
@@ -283,8 +291,40 @@ fun ReportIncidentScreen(
                         trailingIcon = {
                             Surface(
                                 onClick = {
-                                    incidentLocation = "Thamel Marg, Kathmandu 44600 (GPS)"
-                                    Toast.makeText(context, "Using current GPS coordinates", Toast.LENGTH_SHORT).show()
+                                    val hasFine = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.ACCESS_FINE_LOCATION
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    val hasCoarse = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (hasFine || hasCoarse) {
+                                        @SuppressLint("MissingPermission")
+                                        val task = LocationServices.getFusedLocationProviderClient(context).lastLocation
+                                        task.addOnSuccessListener { loc ->
+                                            if (loc != null) {
+                                                selectedLatitude = loc.latitude
+                                                selectedLongitude = loc.longitude
+                                                incidentLocation = String.format(
+                                                    Locale.US,
+                                                    "Current GPS (%.4f, %.4f)",
+                                                    loc.latitude,
+                                                    loc.longitude
+                                                )
+                                                Toast.makeText(context, "Current GPS captured", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                incidentLocation = "Thamel Marg, Kathmandu 44600 (GPS)"
+                                                Toast.makeText(context, "Using fallback GPS coordinates", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }.addOnFailureListener {
+                                            incidentLocation = "Thamel Marg, Kathmandu 44600 (GPS)"
+                                            Toast.makeText(context, "Using fallback GPS coordinates", Toast.LENGTH_SHORT).show()
+                                        }
+                                    } else {
+                                        incidentLocation = "Thamel Marg, Kathmandu 44600 (GPS)"
+                                        Toast.makeText(context, "Tap 'Pick on Map' to choose exact location", Toast.LENGTH_SHORT).show()
+                                    }
                                 },
                                 shape = RoundedCornerShape(8.dp),
                                 color = Color(0xFFF1F5F9),
