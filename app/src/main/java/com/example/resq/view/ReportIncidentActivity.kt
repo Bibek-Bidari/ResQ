@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
@@ -45,9 +46,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import com.example.resq.model.ReportIncidentModel
+import com.example.resq.repository.ImageRepoImpl
 import com.example.resq.repository.ReportIncidentRepoImpl
 import com.example.resq.ui.theme.ResQTheme
+import com.example.resq.viewmodel.ImageViewModel
 import com.example.resq.viewmodel.ReportIncidentViewModel
 
 class ReportIncidentActivity : ComponentActivity() {
@@ -79,6 +83,9 @@ private data class IncidentCategoryOption(
 fun ReportIncidentScreen(
     viewModel: ReportIncidentViewModel? = if (LocalInspectionMode.current) null else remember {
         runCatching { ReportIncidentViewModel(ReportIncidentRepoImpl()) }.getOrNull()
+    },
+    imageViewModel: ImageViewModel? = if (LocalInspectionMode.current) null else remember {
+        runCatching { ImageViewModel(ImageRepoImpl()) }.getOrNull()
     },
     onBackClick: () -> Unit = {}
 ) {
@@ -158,24 +165,43 @@ fun ReportIncidentScreen(
                                 return@Button
                             }
                             isSubmitting = true
-                            val reportModel = ReportIncidentModel(
-                                category = selectedCategory,
-                                location = incidentLocation.trim(),
-                                description = description.trim(),
-                                evidenceUriString = selectedEvidenceUri?.toString().orEmpty()
-                            )
-                            viewModel?.submitIncidentReport(reportModel) { success, message, reportRef ->
-                                isSubmitting = false
-                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                                if (success && !reportRef.isNullOrBlank()) {
-                                    val intent = Intent(context, TrackReportActivity::class.java).apply {
-                                        putExtra("REPORT_ID", reportRef)
+                            val submitWithUrl: (String) -> Unit = { evidenceUrl ->
+                                val reportModel = ReportIncidentModel(
+                                    category = selectedCategory,
+                                    location = incidentLocation.trim(),
+                                    description = description.trim(),
+                                    evidenceUriString = evidenceUrl,
+                                    latitude = selectedLatitude,
+                                    longitude = selectedLongitude
+                                )
+                                viewModel?.submitIncidentReport(reportModel) { success, message, reportRef ->
+                                    isSubmitting = false
+                                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                    if (success && !reportRef.isNullOrBlank()) {
+                                        val intent = Intent(context, TrackReportActivity::class.java).apply {
+                                            putExtra("REPORT_ID", reportRef)
+                                        }
+                                        context.startActivity(intent)
+                                        onBackClick()
                                     }
-                                    context.startActivity(intent)
-                                    onBackClick()
+                                } ?: run {
+                                    isSubmitting = false
                                 }
-                            } ?: run {
-                                isSubmitting = false
+                            }
+                            val pickedUri = selectedEvidenceUri
+                            if (pickedUri != null && imageViewModel != null) {
+                                imageViewModel.uploadImage(context, pickedUri) { cloudUrl ->
+                                    if (cloudUrl.isNullOrBlank()) {
+                                        Toast.makeText(
+                                            context,
+                                            "Cloud image upload failed; submitting emergency report",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                    submitWithUrl(cloudUrl ?: pickedUri.toString())
+                                }
+                            } else {
+                                submitWithUrl(pickedUri?.toString().orEmpty())
                             }
                         },
                         enabled = !isSubmitting,
@@ -478,12 +504,26 @@ fun ReportIncidentScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (selectedEvidenceUri != null) "Photo Attached (Tap to Change)" else "Upload Photo or Video",
+                                text = if (selectedEvidenceUri != null) "Photo Attached (Tap to Change)" else "Upload Photo (Cloudinary)",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = ResqDarkNavy
                             )
                         }
+                    }
+
+                    if (selectedEvidenceUri != null) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        AsyncImage(
+                            model = selectedEvidenceUri,
+                            contentDescription = "Selected Evidence Preview",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(150.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFFF1F5F9))
+                        )
                     }
                 }
             }
