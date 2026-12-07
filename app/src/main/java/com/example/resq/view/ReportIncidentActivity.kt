@@ -2,6 +2,7 @@ package com.example.resq.view
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -100,6 +101,22 @@ fun ReportIncidentScreen(
     var description by remember { mutableStateOf("") }
     var selectedEvidenceUri by remember { mutableStateOf<Uri?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
+
+    val mapPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val pickedLat = result.data?.getDoubleExtra("PICKED_LAT", selectedLatitude) ?: selectedLatitude
+            val pickedLng = result.data?.getDoubleExtra("PICKED_LNG", selectedLongitude) ?: selectedLongitude
+            val pickedAddress = result.data?.getStringExtra("PICKED_ADDRESS")
+                ?.takeIf { it.isNotBlank() }
+                ?: String.format(Locale.US, "Pinned Location (%.4f, %.4f)", pickedLat, pickedLng)
+            selectedLatitude = pickedLat
+            selectedLongitude = pickedLng
+            incidentLocation = pickedAddress
+            Toast.makeText(context, "Map location selected", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val evidencePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -350,6 +367,46 @@ fun ReportIncidentScreen(
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = String.format(Locale.US, "Pin: %.4f, %.4f", selectedLatitude, selectedLongitude),
+                            fontSize = 11.sp,
+                            color = ResqTextMuted
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                val pickIntent = Intent(context, MapActivity::class.java).apply {
+                                    putExtra("PICK_FOR_REPORT", true)
+                                }
+                                mapPickerLauncher.launch(pickIntent)
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, ResqDarkNavy),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Map,
+                                contentDescription = "Pick on Map",
+                                tint = ResqDarkNavy,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Pick on Map",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ResqDarkNavy
+                            )
+                        }
+                    }
 
                     Spacer(modifier = Modifier.height(16.dp))
 
