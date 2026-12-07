@@ -2,6 +2,7 @@ package com.example.resq.view
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -130,6 +131,7 @@ class MapActivity : ComponentActivity() {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
+        val pickForReport = intent.getBooleanExtra("PICK_FOR_REPORT", false)
         setContent {
             ResQTheme {
                 Surface(
@@ -137,6 +139,24 @@ class MapActivity : ComponentActivity() {
                     color = ResqBackground
                 ) {
                     MapScreen(
+                        pickForReport = pickForReport,
+                        onConfirmReportLocation = { latLng ->
+                            val resultIntent = Intent().apply {
+                                putExtra("PICKED_LAT", latLng.latitude)
+                                putExtra("PICKED_LNG", latLng.longitude)
+                                putExtra(
+                                    "PICKED_ADDRESS",
+                                    String.format(
+                                        Locale.US,
+                                        "Pinned Location (%.4f, %.4f)",
+                                        latLng.latitude,
+                                        latLng.longitude
+                                    )
+                                )
+                            }
+                            setResult(Activity.RESULT_OK, resultIntent)
+                            finish()
+                        },
                         onNavigateToHome = {
                             val intent = Intent(this, DashboardActivity::class.java).apply {
                                 flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -161,6 +181,8 @@ fun MapScreen(
     viewModel: MapViewModel? = if (LocalInspectionMode.current) null else remember {
         runCatching { MapViewModel(MapRepositoryImpl()) }.getOrNull()
     },
+    pickForReport: Boolean = false,
+    onConfirmReportLocation: ((LatLng) -> Unit)? = null,
     onNavigateToHome: (() -> Unit)? = null,
     onNavigateToSettings: (() -> Unit)? = null
 ) {
@@ -869,6 +891,26 @@ fun MapScreen(
                 }
             }
 
+            // Pick-on-Map Instruction Banner
+            if (pickForReport && selectedMapPoint == null) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 12.dp, top = 12.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = ResqNavy,
+                    shadowElevation = 4.dp
+                ) {
+                    Text(
+                        text = "Tap map to pick incident location",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
+                }
+            }
+
             // Bottom Floating Card: either Tapped Map Location or Selected Emergency Service
             val tappedPoint = selectedMapPoint
             if (tappedPoint != null) {
@@ -883,19 +925,24 @@ fun MapScreen(
                 SelectedMapPointCard(
                     latLng = tappedPoint,
                     distanceKm = distanceFromUserKm,
-                    onRequestAmbulance = {
-                        val intent = Intent(context, RequestAmbulanceActivity::class.java).apply {
-                            putExtra(
-                                "PICKUP_ADDRESS",
-                                String.format(
-                                    Locale.US,
-                                    "Pinned Location (%.4f, %.4f)",
-                                    tappedPoint.latitude,
-                                    tappedPoint.longitude
+                    actionLabel = if (pickForReport) "Confirm" else "Request",
+                    onPrimaryAction = {
+                        if (pickForReport && onConfirmReportLocation != null) {
+                            onConfirmReportLocation(tappedPoint)
+                        } else {
+                            val intent = Intent(context, RequestAmbulanceActivity::class.java).apply {
+                                putExtra(
+                                    "PICKUP_ADDRESS",
+                                    String.format(
+                                        Locale.US,
+                                        "Pinned Location (%.4f, %.4f)",
+                                        tappedPoint.latitude,
+                                        tappedPoint.longitude
+                                    )
                                 )
-                            )
+                            }
+                            context.startActivity(intent)
                         }
-                        context.startActivity(intent)
                     },
                     onDismiss = {
                         selectedMapPoint = null
@@ -927,19 +974,28 @@ fun MapScreen(
                                 context.startActivity(dialIntent)
                             }
                             else -> {
-                                val geoUri = Uri.parse(
-                                    "geo:${selectedMarker.latitude},${selectedMarker.longitude}?q=${
-                                        Uri.encode("${selectedMarker.name}, ${selectedMarker.address}")
-                                    }"
+                                val navUri = Uri.parse(
+                                    "google.navigation:q=${selectedMarker.latitude},${selectedMarker.longitude}&mode=d"
                                 )
-                                val mapIntent = Intent(Intent.ACTION_VIEW, geoUri)
+                                val mapIntent = Intent(Intent.ACTION_VIEW, navUri).apply {
+                                    setPackage("com.google.android.apps.maps")
+                                }
                                 try {
                                     context.startActivity(mapIntent)
                                 } catch (_: Exception) {
-                                    val dialIntent = Intent(Intent.ACTION_DIAL).apply {
-                                        data = Uri.parse("tel:${selectedMarker.phone}")
+                                    val geoUri = Uri.parse(
+                                        "geo:${selectedMarker.latitude},${selectedMarker.longitude}?q=${
+                                            Uri.encode("${selectedMarker.name}, ${selectedMarker.address}")
+                                        }"
+                                    )
+                                    try {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, geoUri))
+                                    } catch (_: Exception) {
+                                        val dialIntent = Intent(Intent.ACTION_DIAL).apply {
+                                            data = Uri.parse("tel:${selectedMarker.phone}")
+                                        }
+                                        context.startActivity(dialIntent)
                                     }
-                                    context.startActivity(dialIntent)
                                 }
                             }
                         }
@@ -1279,7 +1335,8 @@ private fun createDroppedPinBitmap(
 private fun SelectedMapPointCard(
     latLng: LatLng,
     distanceKm: Double,
-    onRequestAmbulance: () -> Unit,
+    actionLabel: String = "Request",
+    onPrimaryAction: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1339,7 +1396,7 @@ private fun SelectedMapPointCard(
             }
 
             Button(
-                onClick = onRequestAmbulance,
+                onClick = onPrimaryAction,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = ResqRed,
@@ -1349,7 +1406,7 @@ private fun SelectedMapPointCard(
                 modifier = Modifier.height(36.dp)
             ) {
                 Text(
-                    text = "Request",
+                    text = actionLabel,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
