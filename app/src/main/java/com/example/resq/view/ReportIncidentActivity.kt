@@ -1,9 +1,16 @@
 package com.example.resq.view
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
+import androidx.core.content.ContextCompat
+import com.google.android.gms.location.LocationServices
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -31,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
@@ -38,9 +46,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import com.example.resq.model.ReportIncidentModel
+import com.example.resq.repository.ImageRepoImpl
 import com.example.resq.repository.ReportIncidentRepoImpl
 import com.example.resq.ui.theme.ResQTheme
+import com.example.resq.viewmodel.ImageViewModel
 import com.example.resq.viewmodel.ReportIncidentViewModel
 
 class ReportIncidentActivity : ComponentActivity() {
@@ -73,6 +84,9 @@ fun ReportIncidentScreen(
     viewModel: ReportIncidentViewModel? = if (LocalInspectionMode.current) null else remember {
         runCatching { ReportIncidentViewModel(ReportIncidentRepoImpl()) }.getOrNull()
     },
+    imageViewModel: ImageViewModel? = if (LocalInspectionMode.current) null else remember {
+        runCatching { ImageViewModel(ImageRepoImpl()) }.getOrNull()
+    },
     onBackClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -89,9 +103,27 @@ fun ReportIncidentScreen(
 
     var selectedCategory by remember { mutableStateOf("Road Accident") }
     var incidentLocation by remember { mutableStateOf("Thamel Marg, Kathmandu 44600") }
+    var selectedLatitude by remember { mutableDoubleStateOf(27.7172) }
+    var selectedLongitude by remember { mutableDoubleStateOf(85.3240) }
     var description by remember { mutableStateOf("") }
     var selectedEvidenceUri by remember { mutableStateOf<Uri?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
+
+    val mapPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val pickedLat = result.data?.getDoubleExtra("PICKED_LAT", selectedLatitude) ?: selectedLatitude
+            val pickedLng = result.data?.getDoubleExtra("PICKED_LNG", selectedLongitude) ?: selectedLongitude
+            val pickedAddress = result.data?.getStringExtra("PICKED_ADDRESS")
+                ?.takeIf { it.isNotBlank() }
+                ?: String.format(Locale.US, "Pinned Location (%.4f, %.4f)", pickedLat, pickedLng)
+            selectedLatitude = pickedLat
+            selectedLongitude = pickedLng
+            incidentLocation = pickedAddress
+            Toast.makeText(context, "Map location selected", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val evidencePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -133,24 +165,43 @@ fun ReportIncidentScreen(
                                 return@Button
                             }
                             isSubmitting = true
-                            val reportModel = ReportIncidentModel(
-                                category = selectedCategory,
-                                location = incidentLocation.trim(),
-                                description = description.trim(),
-                                evidenceUriString = selectedEvidenceUri?.toString().orEmpty()
-                            )
-                            viewModel?.submitIncidentReport(reportModel) { success, message, reportRef ->
-                                isSubmitting = false
-                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                                if (success && !reportRef.isNullOrBlank()) {
-                                    val intent = Intent(context, TrackReportActivity::class.java).apply {
-                                        putExtra("REPORT_ID", reportRef)
+                            val submitWithUrl: (String) -> Unit = { evidenceUrl ->
+                                val reportModel = ReportIncidentModel(
+                                    category = selectedCategory,
+                                    location = incidentLocation.trim(),
+                                    description = description.trim(),
+                                    evidenceUriString = evidenceUrl,
+                                    latitude = selectedLatitude,
+                                    longitude = selectedLongitude
+                                )
+                                viewModel?.submitIncidentReport(reportModel) { success, message, reportRef ->
+                                    isSubmitting = false
+                                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                    if (success && !reportRef.isNullOrBlank()) {
+                                        val intent = Intent(context, TrackReportActivity::class.java).apply {
+                                            putExtra("REPORT_ID", reportRef)
+                                        }
+                                        context.startActivity(intent)
+                                        onBackClick()
                                     }
-                                    context.startActivity(intent)
-                                    onBackClick()
+                                } ?: run {
+                                    isSubmitting = false
                                 }
-                            } ?: run {
-                                isSubmitting = false
+                            }
+                            val pickedUri = selectedEvidenceUri
+                            if (pickedUri != null && imageViewModel != null) {
+                                imageViewModel.uploadImage(context, pickedUri) { cloudUrl ->
+                                    if (cloudUrl.isNullOrBlank()) {
+                                        Toast.makeText(
+                                            context,
+                                            "Cloud image upload failed; submitting emergency report",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                    submitWithUrl(cloudUrl ?: pickedUri.toString())
+                                }
+                            } else {
+                                submitWithUrl(pickedUri?.toString().orEmpty())
                             }
                         },
                         enabled = !isSubmitting,
@@ -283,8 +334,40 @@ fun ReportIncidentScreen(
                         trailingIcon = {
                             Surface(
                                 onClick = {
-                                    incidentLocation = "Thamel Marg, Kathmandu 44600 (GPS)"
-                                    Toast.makeText(context, "Using current GPS coordinates", Toast.LENGTH_SHORT).show()
+                                    val hasFine = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.ACCESS_FINE_LOCATION
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    val hasCoarse = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (hasFine || hasCoarse) {
+                                        @SuppressLint("MissingPermission")
+                                        val task = LocationServices.getFusedLocationProviderClient(context).lastLocation
+                                        task.addOnSuccessListener { loc ->
+                                            if (loc != null) {
+                                                selectedLatitude = loc.latitude
+                                                selectedLongitude = loc.longitude
+                                                incidentLocation = String.format(
+                                                    Locale.US,
+                                                    "Current GPS (%.4f, %.4f)",
+                                                    loc.latitude,
+                                                    loc.longitude
+                                                )
+                                                Toast.makeText(context, "Current GPS captured", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                incidentLocation = "Thamel Marg, Kathmandu 44600 (GPS)"
+                                                Toast.makeText(context, "Using fallback GPS coordinates", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }.addOnFailureListener {
+                                            incidentLocation = "Thamel Marg, Kathmandu 44600 (GPS)"
+                                            Toast.makeText(context, "Using fallback GPS coordinates", Toast.LENGTH_SHORT).show()
+                                        }
+                                    } else {
+                                        incidentLocation = "Thamel Marg, Kathmandu 44600 (GPS)"
+                                        Toast.makeText(context, "Tap 'Pick on Map' to choose exact location", Toast.LENGTH_SHORT).show()
+                                    }
                                 },
                                 shape = RoundedCornerShape(8.dp),
                                 color = Color(0xFFF1F5F9),
@@ -310,6 +393,46 @@ fun ReportIncidentScreen(
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = String.format(Locale.US, "Pin: %.4f, %.4f", selectedLatitude, selectedLongitude),
+                            fontSize = 11.sp,
+                            color = ResqTextMuted
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                val pickIntent = Intent(context, MapActivity::class.java).apply {
+                                    putExtra("PICK_FOR_REPORT", true)
+                                }
+                                mapPickerLauncher.launch(pickIntent)
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, ResqDarkNavy),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Map,
+                                contentDescription = "Pick on Map",
+                                tint = ResqDarkNavy,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Pick on Map",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ResqDarkNavy
+                            )
+                        }
+                    }
 
                     Spacer(modifier = Modifier.height(16.dp))
 
@@ -381,12 +504,26 @@ fun ReportIncidentScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (selectedEvidenceUri != null) "Photo Attached (Tap to Change)" else "Upload Photo or Video",
+                                text = if (selectedEvidenceUri != null) "Photo Attached (Tap to Change)" else "Upload Photo (Cloudinary)",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = ResqDarkNavy
                             )
                         }
+                    }
+
+                    if (selectedEvidenceUri != null) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        AsyncImage(
+                            model = selectedEvidenceUri,
+                            contentDescription = "Selected Evidence Preview",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(150.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFFF1F5F9))
+                        )
                     }
                 }
             }
