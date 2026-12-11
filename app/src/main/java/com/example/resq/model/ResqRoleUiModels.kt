@@ -18,7 +18,8 @@ data class CitizenReportItem(
     val reportedAt: String,
     val summaryText: String,
     val description: String = "",
-    val evidenceAttached: Boolean = false
+    val evidenceAttached: Boolean = false,
+    val evidenceUriString: String = ""
 )
 
 data class NearbyPoliceStationItem(
@@ -98,7 +99,8 @@ data class PoliceAssignmentItem(
     val description: String,
     val latitude: Double,
     val longitude: Double,
-    val notes: String = ""
+    val notes: String = "",
+    val evidenceUriString: String = ""
 )
 
 data class ResqNotificationItem(

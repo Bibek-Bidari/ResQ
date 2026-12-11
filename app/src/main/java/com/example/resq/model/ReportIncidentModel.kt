@@ -9,5 +9,7 @@ data class ReportIncidentModel(
     val evidenceUriString: String = "",
     val userId: String = "",
     val status: String = "Officer En Route",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val latitude: Double = 27.7172,
+    val longitude: Double = 85.3240
 )
