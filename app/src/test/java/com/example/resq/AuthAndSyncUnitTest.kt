@@ -241,4 +241,22 @@ class AuthAndSyncUnitTest {
             evaluateOfficerVerificationAccess(isVerified = true, verificationStatus = "")
         )
     }
+
+    @Test
+    fun superAdminHistory_filtersByEventAndDateRange() {
+        val sampleItems = listOf(
+            SuperAdminHistoryItem(id = "1", supervisorName = "A", eventType = "INVITED", timestamp = 1_000L),
+            SuperAdminHistoryItem(id = "2", supervisorName = "B", eventType = "REGISTERED", timestamp = 2_000L),
+            SuperAdminHistoryItem(id = "3", supervisorName = "C", eventType = "ACTIVATED", timestamp = 3_000L)
+        )
+
+        val createdOnly = filterSuperAdminHistory(sampleItems, "Account Created", null, null)
+        assertEquals(listOf("2"), createdOnly.map { it.id })
+
+        val ranged = filterSuperAdminHistory(sampleItems, "All", fromMillis = 1_500L, toMillis = 2_500L)
+        assertEquals(listOf("2"), ranged.map { it.id })
+
+        val fromOnly = filterSuperAdminHistory(sampleItems, "All", fromMillis = 2_000L, toMillis = null)
+        assertEquals(listOf("2", "3"), fromOnly.map { it.id })
+    }
 }
