@@ -1,5 +1,6 @@
 package com.example.resq.view
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
@@ -626,7 +627,17 @@ fun SettingsScreen(
                         viewModel?.signOut { success, message ->
                             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                             if (success) {
-                                val intent = Intent(context, ResqLoginActivity::class.java)
+                                context.getSharedPreferences("resq_auth_prefs", Context.MODE_PRIVATE)
+                                    .edit()
+                                    .putBoolean("remember_me", false)
+                                    .remove("saved_uid")
+                                    .remove("saved_name")
+                                    .remove("saved_role")
+                                    .apply()
+                                val intent = Intent(context, ResqLoginActivity::class.java).apply {
+                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                                    putExtra("FROM_LOGOUT", true)
+                                }
                                 context.startActivity(intent)
                                 (context as? ComponentActivity)?.finish()
                             }
