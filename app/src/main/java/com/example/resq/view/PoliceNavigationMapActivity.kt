@@ -288,7 +288,104 @@ fun PoliceNavigationMapScreen(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text("Fetching OSRM road route...", fontSize = 13.sp, color = ResqDarkNavy)
                             }
-                    Text("Loading route telemetry for $destinationLabel", fontSize = 12.sp, color = ResqTextMuted)
+                        }
+                        routeResult?.success == true -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    color = Color(0xFFECFDF5),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp)) {
+                                        Text("ROAD ETA", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = ResqSuccessGreen)
+                                        Text("${routeResult?.etaMinutes ?: 0} mins", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = ResqDarkNavy)
+                                    }
+                                }
+                                Surface(
+                                    color = Color(0xFFEFF6FF),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp)) {
+                                        Text("ROAD DISTANCE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
+                                        Text(
+                                            String.format(Locale.US, "%.2f km", routeResult?.distanceKm ?: 0.0),
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = ResqDarkNavy
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        routeResult != null -> {
+                            Surface(
+                                color = ResqWarningAmberBg,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, ResqWarningAmber.copy(alpha = 0.4f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Default.Warning, contentDescription = null, tint = ResqWarningAmber, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = routeResult?.errorMessage?.ifBlank {
+                                            "Road route unavailable offline — no straight-line substitution shown."
+                                        } ?: "Road route unavailable.",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF92400E)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                refreshRoute(officerLat, officerLng)
+                                Toast.makeText(context, "Refreshing road route...", Toast.LENGTH_SHORT).show()
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                        ) {
+                            Text("Recalculate", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ResqDarkNavy)
+                        }
+
+                        Button(
+                            onClick = {
+                                launchDirectGoogleMapsNavigation(
+                                    context = context,
+                                    latitude = destLat,
+                                    longitude = destLng,
+                                    label = destinationLabel
+                                )
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = ResqRedAccent),
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .height(46.dp)
+                        ) {
+                            Icon(Icons.Default.Directions, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Google Maps Nav", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }
