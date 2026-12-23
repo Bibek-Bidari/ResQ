@@ -7,8 +7,9 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Validates Police response status transitions (ACCEPTED -> ON THE WAY -> ARRIVED -> RESOLVED)
- * and maintains append-only timestamped progress notes with RTDB persistence (S6-T04).
+ * Validates Police response status transitions (ACCEPTED -> ON THE WAY -> ARRIVED -> RESOLVED),
+ * maintains append-only timestamped progress notes, archives closed cases, stops live tracking,
+ * and triggers privacy-scoped Citizen alerts (S6-T04, S6-T05).
  */
 object PoliceResponseStatusManager {
     private val allowedTransitions: Map<String, Set<String>> = mapOf(
@@ -30,6 +31,7 @@ object PoliceResponseStatusManager {
     fun validateAndApplyStatus(
         assignmentId: String,
         newStatus: String,
+        resolutionSummary: String = "",
         callback: (Boolean, String) -> Unit
     ) {
         val list = ResqUiStateStore.policeAssignments
@@ -50,20 +52,62 @@ object PoliceResponseStatusManager {
             "RESOLVED" -> "Closed"
             else -> curr.etaText
         }
-        list[idx] = curr.copy(status = normalizedNext, etaText = nextEta)
 
-        syncAssignmentFieldsToRtdb(
-            assignmentId = assignmentId,
-            updates = mapOf(
-                "status" to normalizedNext,
-                "etaText" to nextEta,
-                "updatedAt" to System.currentTimeMillis()
+        var updatedNotes = curr.notes
+        if (normalizedNext == "RESOLVED" && resolutionSummary.isNotBlank()) {
+            val stamp = SimpleDateFormat("HH:mm", Locale.US).format(Date())
+            val closureLine = "[$stamp] RESOLVED: ${resolutionSummary.trim()}"
+            updatedNotes = if (updatedNotes.isBlank()) closureLine else "$updatedNotes\n$closureLine"
+        }
+
+        list[idx] = curr.copy(status = normalizedNext, etaText = nextEta, notes = updatedNotes)
+
+        // Sync Citizen tracking list state
+        val reportIdx = ResqUiStateStore.citizenReports.indexOfFirst { it.reportId == assignmentId }
+        if (reportIdx >= 0) {
+            val rep = ResqUiStateStore.citizenReports[reportIdx]
+            val citizenStatus = when (normalizedNext) {
+                "ON THE WAY" -> "Officer En Route"
+                "ARRIVED" -> "Officer Arrived"
+                "RESOLVED" -> "Resolved"
+                else -> rep.status
+            }
+            ResqUiStateStore.citizenReports[reportIdx] = rep.copy(
+                status = citizenStatus,
+                isActive = normalizedNext != "RESOLVED",
+                etaText = if (normalizedNext == "RESOLVED") "Completed" else nextEta
             )
+        }
+
+        val trackingActive = normalizedNext != "RESOLVED"
+        val rtdbUpdates = mutableMapOf<String, Any>(
+            "status" to normalizedNext,
+            "etaText" to nextEta,
+            "notes" to updatedNotes,
+            "trackingActive" to trackingActive,
+            "updatedAt" to System.currentTimeMillis()
         )
+        if (normalizedNext == "RESOLVED") {
+            rtdbUpdates["archived"] = true
+            rtdbUpdates["closedAt"] = System.currentTimeMillis()
+        }
+        syncAssignmentFieldsToRtdb(assignmentId, rtdbUpdates)
+
+        // Trigger privacy-scoped Citizen status notification (S6-T05 / S6-T11)
+        NotificationsRepoImpl().sendCitizenStatusNotification(
+            citizenUid = "citizen_${assignmentId.replace("#", "")}",
+            incidentId = assignmentId,
+            newStatus = normalizedNext,
+            message = when (normalizedNext) {
+                "ARRIVED" -> "Responding officer has arrived at ${curr.location}."
+                "RESOLVED" -> "Emergency case $assignmentId has been marked Resolved and archived."
+                else -> "Responding officer status updated to $normalizedNext."
+            }
+        ) { _, _ -> }
 
         val msg = when (normalizedNext) {
             "ARRIVED" -> "Marked Arrived — Citizen Notified"
-            "RESOLVED" -> "Case $assignmentId Resolved"
+            "RESOLVED" -> "Case $assignmentId Resolved & Archived"
             "ON THE WAY" -> "Status updated: On the Way"
             else -> "Status updated: $normalizedNext"
         }
@@ -107,6 +151,7 @@ object PoliceResponseStatusManager {
         runCatching {
             val db = FirebaseDatabase.getInstance().reference
             db.child("police_assignments").child(safeKey).updateChildren(updates)
+            db.child("incidents").child(safeKey).updateChildren(updates)
         }
     }
 }
