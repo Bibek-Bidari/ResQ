@@ -13,6 +13,14 @@ interface PoliceAssignmentsRepo {
         callback: (Boolean, String) -> Unit
     )
 
+    fun resolveAssignment(
+        assignmentId: String,
+        resolutionSummary: String,
+        callback: (Boolean, String) -> Unit
+    ) {
+        updateResponseStatus(assignmentId, "RESOLVED", callback)
+    }
+
     fun saveProgressNote(
         assignmentId: String,
         note: String,
