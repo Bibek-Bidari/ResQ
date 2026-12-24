@@ -1,7 +1,10 @@
 package com.example.resq.repository
 
+import android.os.Handler
+import android.os.Looper
 import com.example.resq.model.ResqNotificationItem
 import com.example.resq.model.ResqUiStateStore
+import java.util.concurrent.ConcurrentHashMap
 
 data class DispatchAlertPayload(
     val alertId: String,
@@ -14,16 +17,19 @@ data class DispatchAlertPayload(
 )
 
 /**
- * Builds dispatch-triggered assignment alert payloads (S6-T10).
+ * Manages dispatch-triggered assignment alert payloads and ACK expiry timers (S6-T10).
  */
 object DispatchAlertManager {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val activeTimers = ConcurrentHashMap<String, Runnable>()
 
     fun dispatchAssignmentAlert(
         incidentId: String,
         officerUid: String,
         incidentTitle: String,
         location: String,
-        ackTimeoutSeconds: Int = 45
+        ackTimeoutSeconds: Int = 45,
+        onAckTimeout: (DispatchAlertPayload) -> Unit = {}
     ): DispatchAlertPayload {
         val alertId = "ALT-${System.currentTimeMillis()}"
         val payload = DispatchAlertPayload(
@@ -50,6 +56,22 @@ object DispatchAlertManager {
                 deliveryStatus = "SENT"
             )
         )
+
+        cancelAckTimer(incidentId)
+        val timeoutRunnable = Runnable {
+            activeTimers.remove(incidentId)
+            onAckTimeout(payload)
+        }
+        activeTimers[incidentId] = timeoutRunnable
+        mainHandler.postDelayed(timeoutRunnable, ackTimeoutSeconds * 1000L)
         return payload
+    }
+
+    fun acknowledgeAlert(incidentId: String) {
+        cancelAckTimer(incidentId)
+    }
+
+    fun cancelAckTimer(incidentId: String) {
+        activeTimers.remove(incidentId)?.let { mainHandler.removeCallbacks(it) }
     }
 }
