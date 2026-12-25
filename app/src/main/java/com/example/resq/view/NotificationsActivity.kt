@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import com.example.resq.model.NotificationsModel
 import com.example.resq.repository.NotificationsRepoImpl
 import com.example.resq.ui.theme.ResQTheme
+import com.example.resq.utils.NotificationDeepLinkHelper
 import com.example.resq.viewmodel.NotificationsViewModel
 
 class NotificationsActivity : ComponentActivity() {
@@ -171,11 +172,21 @@ fun NotificationsScreen(
                                         viewModel.getNotifications { ok, model, _ -> if (ok) notificationsModel = model }
                                     }
                                 }
-                                if (notif.title.contains("#RQ-")) {
+                                if (notif.targetScreen != "NOTIFICATIONS" && notif.incidentId.isNotBlank()) {
                                     context.startActivity(
-                                        Intent(context, TrackReportActivity::class.java).apply {
-                                            putExtra("REPORT_ID", "#RQ-4821")
-                                        }
+                                        NotificationDeepLinkHelper.buildNotificationIntent(
+                                            context = context,
+                                            targetScreen = notif.targetScreen,
+                                            incidentId = notif.incidentId
+                                        )
+                                    )
+                                } else if (notif.title.contains("#RQ-")) {
+                                    context.startActivity(
+                                        NotificationDeepLinkHelper.buildNotificationIntent(
+                                            context = context,
+                                            targetScreen = "TRACK_REPORT",
+                                            incidentId = "#RQ-4821"
+                                        )
                                     )
                                 }
                             },
