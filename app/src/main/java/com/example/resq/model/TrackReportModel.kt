@@ -19,5 +19,6 @@ data class TrackReportModel(
     val officerDistance: String = "0.9 km away",
     val officerPhone: String = "100",
     val summaryText: String = "",
+    val evidenceUriString: String = "",
     val timelineSteps: List<TrackTimelineStep> = emptyList()
 )
