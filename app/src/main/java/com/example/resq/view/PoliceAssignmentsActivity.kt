@@ -440,6 +440,24 @@ fun PoliceAssignmentsScreen(
                                             Text("Start Navigation", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ResqDarkNavy)
                                         }
                                     }
+
+                                    Spacer(modifier = Modifier.height(8.dp))
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            val detailIntent = Intent(context, PoliceIncidentDetailActivity::class.java).apply {
+                                                putExtra("ASSIGNMENT_ID", target.assignmentId)
+                                            }
+                                            context.startActivity(detailIntent)
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, ResqDarkNavy.copy(alpha = 0.25f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(42.dp)
+                                    ) {
+                                        Text("Open Stepper & Route Detail", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ResqDarkNavy)
+                                    }
                                 }
                             }
                         }
