@@ -66,3 +66,10 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
+
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    exclude(
+        "**/SupervisorOfficerVerificationActivity.kt",
+        "**/SupervisorSettingsActivity.kt",
+    )
+}
