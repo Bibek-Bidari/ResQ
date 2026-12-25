@@ -110,7 +110,10 @@ data class ResqNotificationItem(
     val body: String,
     val timeAgo: String,
     val isUnread: Boolean,
-    val isEmergency: Boolean = false
+    val isEmergency: Boolean = false,
+    val targetScreen: String = "NOTIFICATIONS",
+    val incidentId: String = "",
+    val deliveryStatus: String = "DELIVERED"
 )
 
 /**

@@ -25,25 +25,24 @@ class PoliceAssignmentsRepoImpl : PoliceAssignmentsRepo {
         newStatus: String,
         callback: (Boolean, String) -> Unit
     ) {
-        val list = ResqUiStateStore.policeAssignments
-        val idx = list.indexOfFirst { it.assignmentId == assignmentId }
-        if (idx < 0) {
-            callback(false, "Assignment not found")
-            return
-        }
-        val curr = list[idx]
-        val nextEta = when (newStatus) {
-            "ARRIVED" -> "On Scene"
-            "RESOLVED" -> "Closed"
-            else -> curr.etaText
-        }
-        list[idx] = curr.copy(status = newStatus, etaText = nextEta)
-        val msg = when (newStatus) {
-            "ARRIVED" -> "Marked Arrived — Citizen Notified"
-            "RESOLVED" -> "Case $assignmentId Resolved"
-            else -> "Status: On the Way"
-        }
-        callback(true, msg)
+        PoliceResponseStatusManager.validateAndApplyStatus(
+            assignmentId = assignmentId,
+            newStatus = newStatus,
+            callback = callback
+        )
+    }
+
+    override fun resolveAssignment(
+        assignmentId: String,
+        resolutionSummary: String,
+        callback: (Boolean, String) -> Unit
+    ) {
+        PoliceResponseStatusManager.validateAndApplyStatus(
+            assignmentId = assignmentId,
+            newStatus = "RESOLVED",
+            resolutionSummary = resolutionSummary,
+            callback = callback
+        )
     }
 
     override fun saveProgressNote(
@@ -51,18 +50,10 @@ class PoliceAssignmentsRepoImpl : PoliceAssignmentsRepo {
         note: String,
         callback: (Boolean, String) -> Unit
     ) {
-        val trimmed = note.trim()
-        if (trimmed.isBlank()) {
-            callback(false, "Enter a progress note first")
-            return
-        }
-        val list = ResqUiStateStore.policeAssignments
-        val idx = list.indexOfFirst { it.assignmentId == assignmentId }
-        if (idx >= 0) {
-            list[idx] = list[idx].copy(notes = trimmed)
-            callback(true, "Progress note saved")
-        } else {
-            callback(false, "Assignment not found")
-        }
+        PoliceResponseStatusManager.appendProgressNote(
+            assignmentId = assignmentId,
+            note = note,
+            callback = callback
+        )
     }
 }
