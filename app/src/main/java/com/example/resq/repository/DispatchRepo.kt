@@ -19,3 +19,25 @@ data class DispatchSelectionResult(
     val distanceKm: Double? = null,
     val escalationReason: String? = null
 )
+
+interface DispatchRepo {
+    fun autoDispatchIncident(
+        incidentId: String,
+        reportRef: String,
+        category: String,
+        locationLabel: String,
+        incidentLat: Double,
+        incidentLng: Double,
+        preferredStation: String = "",
+        excludedOfficerUids: Set<String> = emptySet(),
+        callback: (Boolean, DispatchSelectionResult, String) -> Unit
+    )
+
+    fun escalateToSupervisor(
+        incidentId: String,
+        reportRef: String,
+        reason: String,
+        attemptedOfficerUids: Set<String> = emptySet(),
+        callback: (Boolean, String) -> Unit
+    )
+}
