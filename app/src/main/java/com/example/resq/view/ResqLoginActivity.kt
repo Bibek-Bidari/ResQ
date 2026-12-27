@@ -79,14 +79,19 @@ class ResqLoginActivity : ComponentActivity() {
                             startActivity(intent)
                         },
                         onCreateAccountClick = { role ->
-                            val intent = when (role) {
-                                "Officer" -> Intent(this, PoliceRegistrationActivity::class.java)
-                                "Supervisor" -> Intent(this, SupervisorRegistration::class.java)
-                                else -> Intent(this, ResqCreateAccountActivity::class.java).apply {
-                                    putExtra("ROLE", role)
-                                }
+                            when (role) {
+                                "Officer" -> startActivity(Intent(this, PoliceRegistrationActivity::class.java))
+                                "Supervisor" -> Toast.makeText(
+                                    this,
+                                    "Supervisor portal coming soon",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                else -> startActivity(
+                                    Intent(this, ResqCreateAccountActivity::class.java).apply {
+                                        putExtra("ROLE", role)
+                                    }
+                                )
                             }
-                            startActivity(intent)
                         }
                     )
                 }
@@ -621,14 +626,19 @@ fun ResqLoginScreen(
                             .background(Color(0xFFF1F5F9))
                             .clickable {
                                 onCreateAccountClick?.invoke(selectedRole) ?: run {
-                                    val intent = when (selectedRole) {
-                                        "Officer" -> Intent(context, PoliceRegistrationActivity::class.java)
-                                        "Supervisor" -> Intent(context, SupervisorRegistration::class.java)
-                                        else -> Intent(context, ResqCreateAccountActivity::class.java).apply {
-                                            putExtra("ROLE", selectedRole)
-                                        }
+                                    when (selectedRole) {
+                                        "Officer" -> context.startActivity(Intent(context, PoliceRegistrationActivity::class.java))
+                                        "Supervisor" -> Toast.makeText(
+                                            context,
+                                            "Supervisor portal coming soon",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        else -> context.startActivity(
+                                            Intent(context, ResqCreateAccountActivity::class.java).apply {
+                                                putExtra("ROLE", selectedRole)
+                                            }
+                                        )
                                     }
-                                    context.startActivity(intent)
                                 }
                             }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -836,11 +846,14 @@ internal fun navigateToLoginScreen(context: Context) {
 }
 
 internal fun navigateToRoleDashboard(context: Context, profile: ResqUserProfile) {
-    val targetClass = when (profile.role) {
+    val targetClass: Class<*>? = when (profile.role) {
         "Officer" -> PoliceDashboardActivity::class.java
-        "Supervisor" -> SupervisorDashboardActivity::class.java
-        "Super Admin" -> SuperAdminHomeActivity::class.java
+        "Supervisor", "Super Admin" -> null
         else -> DashboardActivity::class.java
+    }
+    if (targetClass == null) {
+        Toast.makeText(context, "${profile.role} portal coming soon", Toast.LENGTH_SHORT).show()
+        return
     }
     val targetIntent = Intent(context, targetClass).apply {
         putExtra("USER_UID", profile.uid)
