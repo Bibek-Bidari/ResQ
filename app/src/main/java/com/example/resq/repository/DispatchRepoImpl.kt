@@ -2,6 +2,7 @@ package com.example.resq.repository
 
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -20,4 +21,46 @@ internal fun haversineDistanceKm(
         cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) *
         sin(dLng / 2) * sin(dLng / 2)
     return radiusKm * 2.0 * atan2(sqrt(a), sqrt(1.0 - a))
+}
+
+internal fun selectNextDispatchCandidate(
+    incidentLat: Double,
+    incidentLng: Double,
+    candidates: List<DispatchCandidate>,
+    excludedOfficerUids: Set<String> = emptySet(),
+    preferredStation: String = "",
+    maxGpsAgeMs: Long = DEFAULT_MAX_GPS_AGE_MS,
+    nowMillis: Long = System.currentTimeMillis()
+): DispatchSelectionResult {
+    if (incidentLat == 0.0 && incidentLng == 0.0) {
+        return DispatchSelectionResult(
+            selectedCandidate = null,
+            escalationReason = "Missing valid incident GPS coordinates"
+        )
+    }
+
+    val eligible = candidates.filter { candidate ->
+        if (candidate.uid.isBlank() || candidate.uid in excludedOfficerUids) return@filter false
+        val verified = candidate.isVerified ||
+            candidate.verificationStatus.equals("Approved", ignoreCase = true)
+        if (!verified || !candidate.isOnDuty || !candidate.isAvailable) return@filter false
+        if (candidate.latitude == 0.0 && candidate.longitude == 0.0) return@filter false
+        val gpsAge = nowMillis - candidate.locationUpdatedAtMillis
+        candidate.locationUpdatedAtMillis > 0L && gpsAge in 0L..maxGpsAgeMs
+    }
+
+    if (eligible.isEmpty()) {
+        return DispatchSelectionResult(
+            selectedCandidate = null,
+            escalationReason = "No verified on-duty officer available nearby"
+        )
+    }
+
+    val first = eligible.first()
+    val distKm = ((haversineDistanceKm(incidentLat, incidentLng, first.latitude, first.longitude) * 10.0).roundToInt()) / 10.0
+    return DispatchSelectionResult(
+        selectedCandidate = first,
+        distanceKm = distKm,
+        escalationReason = null
+    )
 }
