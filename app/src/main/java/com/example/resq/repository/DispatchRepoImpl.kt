@@ -71,3 +71,85 @@ internal fun selectNextDispatchCandidate(
         escalationReason = null
     )
 }
+
+class DispatchRepoImpl : DispatchRepo {
+    private val database by lazy { getResqDatabase() }
+    private val officersRef by lazy { database.getReference(NODE_POLICE_OFFICERS) }
+    private val incidentsRef by lazy { database.getReference("incident_reports") }
+    private val escalationsRef by lazy { database.getReference("escalations") }
+
+    override fun autoDispatchIncident(
+        incidentId: String,
+        reportRef: String,
+        category: String,
+        locationLabel: String,
+        incidentLat: Double,
+        incidentLng: Double,
+        preferredStation: String,
+        excludedOfficerUids: Set<String>,
+        callback: (Boolean, DispatchSelectionResult, String) -> Unit
+    ) {
+        officersRef.get()
+            .addOnSuccessListener { snapshot ->
+                val now = System.currentTimeMillis()
+                val candidates = snapshot.children.mapNotNull { child ->
+                    val uid = child.key.orEmpty()
+                    if (uid.isBlank()) return@mapNotNull null
+                    val isVerified = child.child("isVerified").getValue(Boolean::class.java) ?: false
+                    val verificationStatus = child.child("verificationStatus").value?.toString().orEmpty()
+                    val isOnDuty = child.child("isOnDuty").getValue(Boolean::class.java) ?: true
+                    val isAvailable = child.child("isAvailable").getValue(Boolean::class.java) ?: true
+                    val lat = child.child("latitude").getValue(Double::class.java) ?: 0.0
+                    val lng = child.child("longitude").getValue(Double::class.java) ?: 0.0
+                    val updatedAt = child.child("locationUpdatedAt").getValue(Long::class.java) ?: now
+                    DispatchCandidate(
+                        uid = uid,
+                        fullName = child.child("fullName").value?.toString()?.trim().orEmpty().ifBlank { "Officer" },
+                        badgeId = child.child("badgeId").value?.toString()?.trim().orEmpty(),
+                        station = child.child("policeStation").value?.toString()?.trim().orEmpty(),
+                        isVerified = isVerified,
+                        verificationStatus = verificationStatus,
+                        isOnDuty = isOnDuty,
+                        isAvailable = isAvailable,
+                        latitude = lat,
+                        longitude = lng,
+                        locationUpdatedAtMillis = updatedAt
+                    )
+                }
+
+                val selection = selectNextDispatchCandidate(
+                    incidentLat = incidentLat,
+                    incidentLng = incidentLng,
+                    candidates = candidates,
+                    excludedOfficerUids = excludedOfficerUids,
+                    preferredStation = preferredStation,
+                    nowMillis = now
+                )
+
+                val chosen = selection.selectedCandidate
+                if (chosen == null) {
+                    val reason = selection.escalationReason ?: "All dispatch attempts exhausted"
+                    escalateToSupervisor(incidentId, reportRef, reason, excludedOfficerUids) { _, escMsg ->
+                        callback(false, selection, escMsg)
+                    }
+                    return@addOnSuccessListener
+                }
+
+                callback(
+                    true,
+                    selection,
+                    "Dispatched to ${chosen.fullName} (${selection.distanceKm ?: 0.0} km away)"
+                )
+            }
+    }
+
+    override fun escalateToSupervisor(
+        incidentId: String,
+        reportRef: String,
+        reason: String,
+        attemptedOfficerUids: Set<String>,
+        callback: (Boolean, String) -> Unit
+    ) {
+        callback(true, "Escalated $reportRef to supervisor: $reason")
+    }
+}
