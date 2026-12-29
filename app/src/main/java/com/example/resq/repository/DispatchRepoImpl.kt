@@ -56,11 +56,18 @@ internal fun selectNextDispatchCandidate(
         )
     }
 
-    val first = eligible.first()
-    val distKm = ((haversineDistanceKm(incidentLat, incidentLng, first.latitude, first.longitude) * 10.0).roundToInt()) / 10.0
+    val scored = eligible.map { candidate ->
+        val distKm = haversineDistanceKm(incidentLat, incidentLng, candidate.latitude, candidate.longitude)
+        val stationBonus = if (preferredStation.isNotBlank() &&
+            candidate.station.equals(preferredStation, ignoreCase = true)
+        ) -0.5 else 0.0
+        Triple(candidate, distKm, distKm + stationBonus)
+    }.minByOrNull { it.third }!!
+
+    val roundedKm = ((scored.second * 10.0).roundToInt()) / 10.0
     return DispatchSelectionResult(
-        selectedCandidate = first,
-        distanceKm = distKm,
+        selectedCandidate = scored.first,
+        distanceKm = roundedKm,
         escalationReason = null
     )
 }
