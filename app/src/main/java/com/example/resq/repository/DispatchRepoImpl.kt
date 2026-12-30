@@ -145,11 +145,38 @@ class DispatchRepoImpl : DispatchRepo {
                     )
                 )
 
+                DispatchAlertManager.dispatchAssignmentAlert(
+                    incidentId = incidentId,
+                    officerUid = chosen.uid,
+                    incidentTitle = "$category ($reportRef)",
+                    location = locationLabel,
+                    onAckTimeout = {
+                        autoDispatchIncident(
+                            incidentId = incidentId,
+                            reportRef = reportRef,
+                            category = category,
+                            locationLabel = locationLabel,
+                            incidentLat = incidentLat,
+                            incidentLng = incidentLng,
+                            preferredStation = preferredStation,
+                            excludedOfficerUids = excludedOfficerUids + chosen.uid,
+                            callback = { _, _, _ -> }
+                        )
+                    }
+                )
+
                 callback(
                     true,
                     selection,
                     "Dispatched to ${chosen.fullName} (${selection.distanceKm ?: 0.0} km away)"
                 )
+            }
+            .addOnFailureListener { err ->
+                val reason = mapFirebaseDatabaseError(err, "Unable to query officers for dispatch")
+                val fallback = DispatchSelectionResult(selectedCandidate = null, escalationReason = reason)
+                escalateToSupervisor(incidentId, reportRef, reason, excludedOfficerUids) { _, _ ->
+                    callback(false, fallback, reason)
+                }
             }
     }
 
