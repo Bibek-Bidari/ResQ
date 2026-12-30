@@ -187,6 +187,23 @@ class DispatchRepoImpl : DispatchRepo {
         attemptedOfficerUids: Set<String>,
         callback: (Boolean, String) -> Unit
     ) {
+        val now = System.currentTimeMillis()
+        val escPayload = mapOf(
+            "incidentId" to incidentId,
+            "reportRef" to reportRef,
+            "reason" to reason,
+            "attemptedOfficerUids" to attemptedOfficerUids.toList(),
+            "escalatedAt" to now,
+            "status" to "ESCALATED"
+        )
+        escalationsRef.child(incidentId).setValue(escPayload)
+        incidentsRef.child(incidentId).updateChildren(
+            mapOf(
+                "dispatchStatus" to "ESCALATED",
+                "escalationReason" to reason,
+                "escalatedAt" to now
+            )
+        )
         callback(true, "Escalated $reportRef to supervisor: $reason")
     }
 }
