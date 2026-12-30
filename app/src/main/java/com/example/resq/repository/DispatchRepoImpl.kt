@@ -135,6 +135,16 @@ class DispatchRepoImpl : DispatchRepo {
                     return@addOnSuccessListener
                 }
 
+                incidentsRef.child(incidentId).updateChildren(
+                    mapOf(
+                        "dispatchStatus" to "ASSIGNING",
+                        "pendingOfficerUid" to chosen.uid,
+                        "pendingOfficerName" to chosen.fullName,
+                        "pendingDistanceKm" to (selection.distanceKm ?: 0.0),
+                        "lastDispatchAttemptAt" to now
+                    )
+                )
+
                 callback(
                     true,
                     selection,
