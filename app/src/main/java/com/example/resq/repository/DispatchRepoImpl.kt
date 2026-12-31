@@ -1,5 +1,6 @@
 package com.example.resq.repository
 
+import com.example.resq.model.ResqNotificationItem
 import com.example.resq.model.ResqUiStateStore
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -217,6 +218,21 @@ class DispatchRepoImpl : DispatchRepo {
             )
         }
 
+        ResqUiStateStore.notifications.add(
+            0,
+            ResqNotificationItem(
+                id = "ESC-$now",
+                category = "ESCALATION",
+                title = "Supervisor Escalation — $reportRef",
+                body = "Auto-dispatch requires manual assignment: $reason",
+                timeAgo = "Just now",
+                isUnread = true,
+                isEmergency = true,
+                targetScreen = "SUPERVISOR_INCIDENT_MONITOR",
+                incidentId = incidentId,
+                deliveryStatus = "SENT"
+            )
+        )
         callback(true, "Escalated $reportRef to supervisor: $reason")
     }
 }
