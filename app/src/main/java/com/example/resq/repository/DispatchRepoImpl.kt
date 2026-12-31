@@ -1,5 +1,6 @@
 package com.example.resq.repository
 
+import com.example.resq.model.ResqUiStateStore
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -204,6 +205,18 @@ class DispatchRepoImpl : DispatchRepo {
                 "escalatedAt" to now
             )
         )
+
+        val idx = ResqUiStateStore.supervisorIncidents.indexOfFirst {
+            it.incidentId == incidentId || it.incidentId == reportRef
+        }
+        if (idx >= 0) {
+            val current = ResqUiStateStore.supervisorIncidents[idx]
+            ResqUiStateStore.supervisorIncidents[idx] = current.copy(
+                priority = "HIGH",
+                timelineEvents = current.timelineEvents + ("Escalated" to reason)
+            )
+        }
+
         callback(true, "Escalated $reportRef to supervisor: $reason")
     }
 }
