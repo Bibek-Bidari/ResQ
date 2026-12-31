@@ -48,7 +48,10 @@ data class SupervisorIncidentItem(
     val description: String,
     val etaText: String,
     val isActive: Boolean,
-    val timelineEvents: List<Pair<String, String>>
+    val timelineEvents: List<Pair<String, String>>,
+    val supportingOfficers: List<String> = emptyList(),
+    val assignedAtMillis: Long = System.currentTimeMillis(),
+    val slaBreached: Boolean = false
 )
 
 data class SupervisorOfficerVerificationItem(

@@ -62,6 +62,11 @@ fun SupervisorIncidentMonitorScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedTab by remember { mutableStateOf("All") }
     var selectedMonitorId by remember { mutableStateOf("INC-4821") }
+    var showSupportDialog by remember { mutableStateOf(false) }
+    var showReassignDialog by remember { mutableStateOf(false) }
+    var selectedOfficerName by remember { mutableStateOf("SI Bikram Thapa") }
+    var selectedOfficerBadge by remember { mutableStateOf("NP-2180") }
+    var reassignReason by remember { mutableStateOf("") }
 
     LaunchedEffect(viewModel) {
         viewModel?.getIncidents { ok, model, _ ->
@@ -318,6 +323,24 @@ fun SupervisorIncidentMonitorScreen(
                                             fontSize = 12.sp,
                                             color = ResqTextMuted
                                         )
+                                        if (monitoredIncident.supportingOfficers.isNotEmpty()) {
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(
+                                                text = "Support: ${monitoredIncident.supportingOfficers.joinToString(", ")}",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = ResqDarkNavy
+                                            )
+                                        }
+                                        if (monitoredIncident.slaBreached) {
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(
+                                                text = "SLA Alert: Response exceeded target window",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = ResqRedAccent
+                                            )
+                                        }
                                     }
                                 }
 
@@ -388,7 +411,144 @@ fun SupervisorIncidentMonitorScreen(
                                         Text("Escalate", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { showSupportDialog = true },
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Assign Support", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ResqDarkNavy)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            reassignReason = ""
+                                            showReassignDialog = true
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, ResqRedAccent),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Reassign Primary", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ResqRedAccent)
+                                    }
+                                }
                             }
+                        }
+
+                        if (showSupportDialog) {
+                            AlertDialog(
+                                onDismissRequest = { showSupportDialog = false },
+                                title = { Text("Assign Supporting Officer", fontWeight = FontWeight.Bold, color = ResqDarkNavy) },
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            text = "Select an eligible officer to support ${monitoredIncident.incidentId} without replacing ${monitoredIncident.assignedOfficer}:",
+                                            fontSize = 12.sp,
+                                            color = ResqTextMuted
+                                        )
+                                        OutlinedTextField(
+                                            value = selectedOfficerName,
+                                            onValueChange = { selectedOfficerName = it },
+                                            label = { Text("Officer Name") },
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        OutlinedTextField(
+                                            value = selectedOfficerBadge,
+                                            onValueChange = { selectedOfficerBadge = it },
+                                            label = { Text("Badge ID") },
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                },
+                                confirmButton = {
+                                    Button(
+                                        onClick = {
+                                            viewModel?.assignSupportingOfficer(
+                                                monitoredIncident.incidentId,
+                                                selectedOfficerName,
+                                                selectedOfficerBadge
+                                            ) { ok, msg ->
+                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                if (ok) {
+                                                    showSupportDialog = false
+                                                    viewModel.getIncidents { loaded, model, _ -> if (loaded) monitorModel = model }
+                                                }
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = ResqDarkNavy)
+                                    ) {
+                                        Text("Assign")
+                                    }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { showSupportDialog = false }) { Text("Cancel") }
+                                }
+                            )
+                        }
+
+                        if (showReassignDialog) {
+                            AlertDialog(
+                                onDismissRequest = { showReassignDialog = false },
+                                title = { Text("Reassign Primary Officer", fontWeight = FontWeight.Bold, color = ResqDarkNavy) },
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = selectedOfficerName,
+                                            onValueChange = { selectedOfficerName = it },
+                                            label = { Text("Replacement Officer Name") },
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        OutlinedTextField(
+                                            value = selectedOfficerBadge,
+                                            onValueChange = { selectedOfficerBadge = it },
+                                            label = { Text("Badge ID") },
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        OutlinedTextField(
+                                            value = reassignReason,
+                                            onValueChange = { reassignReason = it },
+                                            label = { Text("Reassignment Reason") },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                },
+                                confirmButton = {
+                                    Button(
+                                        onClick = {
+                                            viewModel?.reassignPrimaryOfficer(
+                                                monitoredIncident.incidentId,
+                                                selectedOfficerName,
+                                                selectedOfficerBadge,
+                                                reassignReason
+                                            ) { ok, msg ->
+                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                if (ok) {
+                                                    showReassignDialog = false
+                                                    viewModel.getIncidents { loaded, model, _ -> if (loaded) monitorModel = model }
+                                                }
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = ResqRedAccent)
+                                    ) {
+                                        Text("Confirm Reassign")
+                                    }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { showReassignDialog = false }) { Text("Cancel") }
+                                }
+                            )
                         }
                     }
                 }
