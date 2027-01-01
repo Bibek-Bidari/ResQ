@@ -848,7 +848,8 @@ internal fun navigateToLoginScreen(context: Context) {
 internal fun navigateToRoleDashboard(context: Context, profile: ResqUserProfile) {
     val targetClass: Class<*>? = when (profile.role) {
         "Officer" -> PoliceDashboardActivity::class.java
-        "Supervisor", "Super Admin" -> null
+        "Supervisor" -> SupervisorDashboardActivity::class.java
+        "Super Admin" -> null
         else -> DashboardActivity::class.java
     }
     if (targetClass == null) {
