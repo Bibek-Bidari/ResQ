@@ -352,7 +352,17 @@ fun SupervisorBottomNavBar(selectedTab: Int) {
         ),
         onTabClick = { idx ->
             if (idx == selectedTab) return@ResqRoleBottomNavBar
-            Toast.makeText(context, "Supervisor portal coming soon", Toast.LENGTH_SHORT).show()
+            val cls = when (idx) {
+                0 -> SupervisorDashboardActivity::class.java
+                1 -> SupervisorIncidentMonitorActivity::class.java
+                2 -> SupervisorOfficerVerificationActivity::class.java
+                else -> SupervisorSettingsActivity::class.java
+            }
+            val intent = Intent(context, cls).apply {
+                if (idx == 0) flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+            context.startActivity(intent)
+            if (selectedTab != 0) (context as? Activity)?.finish()
         }
     )
 }
